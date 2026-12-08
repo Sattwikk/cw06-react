@@ -1,0 +1,34 @@
+CW-06: JavaScript - React
+Required Reflections
+Sattwik Bhattacharjee
+
+1. Component Design & Reusability
+
+Splitting the UI into HelloWorld, Counter, List and FilteredList gave every component one job, which made each part easier to reuse and change. List is the clearest example. It doesn't know about produce, search or dropdowns. It just receives an items array as a prop and maps each item to an <li>. The same component could list students, tasks or products in another app as long as each item has a unique name. Counter is also self-contained because it owns its own count in state. If I needed a second counter, I could write <Counter /> twice, and each one would keep its own independent count without any changes to the code. Separating concerns also made debugging faster. When the dropdown didn't change the results, I knew the problem had to be in FilteredList's onSelectType or filterItem, not in List or App. That's because List only displays what it receives. If the wrong items show up, the bug is upstream in the filtering logic. If items render with bad markup, the bug is in List. Each component can also be tested on its own, as my App.test.js does for the counter and the search.
+
+2. State vs Props in UI Management
+
+State is data a component owns and is allowed to change over time. Props are read-only inputs that a parent passes to a child. In my app, Counter owns count in its state, and FilteredList owns search and type. App passes the produce array to FilteredList as the items prop, and FilteredList passes the filtered array to List, also as items. List never changes it. I have to use setState() instead of assigning this.state.count = 5 because setState is how React learns that data changed. It schedules an update, merges the new state, re-runs render() and then reconciles the new output with the previous output, so the DOM changes that are needed get committed. If I mutate this.state directly, the value changes in memory, but React is never told, so the screen doesn't update, and a later setState could overwrite the change. I used the functional form, this.setState(previous => ({ count: previous.count + 1 })), so every click is based on the latest pending value. That way, batched updates don't collapse into one. A child component can't modify its props. If a child needs to change parent data, the parent passes down a callback function as a prop, which keeps the data flowing in one direction.
+
+3. Asset Organization & Scalability
+
+With five components, keeping every file directly in src is fine, but at 50 components that would turn into a flat, hard-to-navigate list. I would group files by feature, with a small shared area:
+
+src/
+  components/common/      (Button, Card, Dropdown: generic, reusable UI)
+  features/counter/       (Counter.jsx, Counter.css, Counter.test.js)
+  features/produce/       (FilteredList.jsx, List.jsx, produce.css, produceData.js, tests)
+  utils/                  (filterItems.js, formatters.js: pure functions with no JSX)
+  styles/                 (tokens.css for shared CSS variables, global.css)
+  assets/images/
+  App.js, index.js
+
+For naming, I would use PascalCase for component files that match the class name (FilteredList.jsx), camelCase for utilities and data (filterItems.js), and keep the test and CSS files next to the component they belong to (FilteredList.test.js, FilteredList.css). Shared design values like colors, spacing and radius would live in one tokens file, the way my App.css uses :root variables, so a single change updates every component. Pure logic such as my filterItem function would move to utils/ so it can be unit-tested without rendering. An index.js in each feature folder could re-export its components to keep imports in App.js short.
+
+4. DOM vs React's Virtual DOM
+
+With direct DOM methods, I have to write each change myself, for example document.getElementById('count').textContent = count after every click, and also add or remove <li> elements every time the search changes. As the app grows, it becomes easy to forget an update and leave the screen out of sync with the data. React is declarative. My render() method describes what the UI should look like for the current state. When state changes, React renders a new element tree (the Virtual DOM, which is a description of the UI, not a copy of the browser DOM), compares it with the previous tree during reconciliation and commits only the DOM changes that are needed. In my counter, one click re-renders Counter, but the only DOM change committed is the number's text node. The developer experience benefit is that I reason about state, not about a sequence of DOM edits. The trade-off is that React still does work on every render: it calls render functions and diffs the trees. Rendering is not automatically faster than a carefully written manual update, so performance has to be measured instead of assumed. Also, if I manipulate the DOM by hand while React manages it, React's picture of the DOM no longer matches reality, and the next update can overwrite or conflict with my change. React should be the only thing changing the DOM it controls.
+
+5. UI/UX Decisions for Learning & Accessibility
+
+For users with disabilities, every control needs a name that assistive technology can read. My search input has a real <label htmlFor="produce-search"> rather than only placeholder text, and the dropdown is labeled "Filter by type." The dropdown's button title shows the current choice ("Type: Vegetables"), so screen reader and sighted users both know which filter is active. The selected MenuItem is also marked active. Results feedback goes in one polite live region (role="status") that announces "Showing 4 of 12 items" or "No produce matches...". That way a screen reader hears the outcome without every list row being read aloud. I added visible focus outlines so keyboard users can see where they are, a "Clear filters" button so anyone can recover from an empty result, and colors chosen to meet the 4.5:1 contrast ratio. Fruit and vegetables are told apart by a text tag as well as color, so the information doesn't depend on color alone. For users with less technical background, the search is forgiving: it ignores case and surrounding spaces and treats characters like "[" literally. For new React developers, the learning curve is mostly conceptual. The Virtual DOM is hard for beginners because you don't see it: you write render() as if the whole UI is rebuilt each time, while React quietly commits only what changed. One-way data flow (state up in FilteredList, props down to List) also feels indirect at first, but it makes the app predictable once it makes sense.
